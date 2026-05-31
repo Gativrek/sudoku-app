@@ -10,17 +10,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.sudoku.model.Difficulty
 import com.example.sudoku.viewmodel.GameViewModel
 
 @Composable
 fun GameScreen(viewModel: GameViewModel) {
-    // `collectAsState` turns the ViewModel's Flow into a Compose State.
-    // Any time state changes, only the composables that read it recompose.
     val state by viewModel.state.collectAsState()
 
-    // Show a congratulations dialog when the puzzle is solved
+    // Show a congratulations dialog when the puzzle is solved.
     if (state.isComplete) {
-        WinDialog(onNewGame = { viewModel.newGame() })
+        WinDialog(onNewGame = { viewModel.newGame(state.difficulty) })
     }
 
     Column(
@@ -34,31 +33,59 @@ fun GameScreen(viewModel: GameViewModel) {
             text = "Sudoku",
             fontSize = 28.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(vertical = 12.dp)
+            modifier = Modifier.padding(vertical = 8.dp)
+        )
+
+        // Difficulty selector — a segmented button row
+        DifficultySelector(
+            selected = state.difficulty,
+            onSelect = { viewModel.newGame(it) }
         )
 
         SudokuGrid(
-            board = state.board,
+            board        = state.board,
             selectedCell = state.selectedCell,
-            onCellClick = { row, col -> viewModel.selectCell(row, col) },
-            modifier = Modifier
+            onCellClick  = { row, col -> viewModel.selectCell(row, col) },
+            modifier     = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp)
+                .padding(vertical = 8.dp)
         )
 
         NumberPad(
-            onNumberClick = { num -> viewModel.enterNumber(num) },
+            onNumberClick = { viewModel.enterNumber(it) },
             onClearClick  = { viewModel.clearCell() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 16.dp)
+            modifier      = Modifier.fillMaxWidth()
         )
 
         Button(
-            onClick = { viewModel.newGame() },
+            onClick  = { viewModel.newGame(state.difficulty) },
             modifier = Modifier.padding(bottom = 8.dp)
         ) {
             Text("New Game")
+        }
+    }
+}
+
+// Three toggle buttons — one per difficulty level.
+@Composable
+private fun DifficultySelector(
+    selected: Difficulty,
+    onSelect: (Difficulty) -> Unit
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Difficulty.entries.forEach { diff ->
+            val isSelected = diff == selected
+            Button(
+                onClick = { if (!isSelected) onSelect(diff) },
+                colors  = ButtonDefaults.buttonColors(
+                    containerColor = if (isSelected) MaterialTheme.colorScheme.primary
+                                     else            MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor   = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                     else            MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            ) {
+                Text(diff.label, fontSize = 13.sp)
+            }
         }
     }
 }
