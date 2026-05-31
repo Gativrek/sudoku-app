@@ -17,7 +17,8 @@ data class GameState(
     val difficulty: Difficulty = Difficulty.MEDIUM,
     val selectedCell: Pair<Int, Int>? = null,
     val isComplete: Boolean = false,
-    val isNoteMode: Boolean = false   // true = pencil, false = pen
+    val isNoteMode: Boolean = false,
+    val canUndo: Boolean = false      // drives the enabled state of the Undo button
 )
 
 class GameViewModel(app: Application) : AndroidViewModel(app) {
@@ -26,6 +27,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _state = MutableStateFlow(GameState())
     val state = _state.asStateFlow()
+
+    // Each entry is the board state *before* a move — undo restores the last one.
+    // Capped at 50 so memory stays bounded even in very long games.
+    private val history = ArrayDeque<SudokuBoard>()
 
     init {
         val saved = repository.loadGame()
@@ -43,6 +48,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun newGame(difficulty: Difficulty) {
+        history.clear()
         repository.clearGame()
         val board = SudokuGenerator.generate(difficulty.clues)
         _state.value = GameState(board = board, difficulty = difficulty)
@@ -63,19 +69,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (cell.isGiven) return
 
         val newBoard = if (_state.value.isNoteMode) {
-            // In note mode: toggle this digit in the cell's note set.
-            // Notes only make sense in empty cells — ignore if the cell already has a value.
             if (cell.value != 0) return
             val updatedNotes = if (num in cell.notes) cell.notes - num else cell.notes + num
             _state.value.board.set(row, col, cell.copy(notes = updatedNotes))
         } else {
-            // In pen mode: place the digit and clear any notes in this cell.
             _state.value.board.set(row, col, cell.copy(value = num, notes = emptySet()))
         }
 
+        pushHistory()
         val validated = markErrors(newBoard)
         val complete  = checkComplete(validated)
-        _state.update { it.copy(board = validated, isComplete = complete) }
+        _state.update { it.copy(board = validated, isComplete = complete, canUndo = true) }
         repository.saveGame(validated, _state.value.difficulty)
     }
 
@@ -83,11 +87,32 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val (row, col) = _state.value.selectedCell ?: return
         val cell = _state.value.board.get(row, col)
         if (cell.isGiven) return
+        // Nothing to clear — skip so we don't pollute history with no-ops.
+        if (cell.value == 0 && cell.notes.isEmpty()) return
 
-        // Clear both the value and any notes.
+        pushHistory()
         val newBoard = _state.value.board.set(row, col, Cell())
-        _state.update { it.copy(board = newBoard, isComplete = false) }
+        _state.update { it.copy(board = newBoard, isComplete = false, canUndo = true) }
         repository.saveGame(newBoard, _state.value.difficulty)
+    }
+
+    fun undo() {
+        val previous = history.removeLastOrNull() ?: return
+        val validated = markErrors(previous)
+        _state.update {
+            it.copy(
+                board      = validated,
+                isComplete = checkComplete(validated),
+                canUndo    = history.isNotEmpty()
+            )
+        }
+        repository.saveGame(validated, _state.value.difficulty)
+    }
+
+    // Snapshot the current board onto the history stack before every mutating action.
+    private fun pushHistory() {
+        history.addLast(_state.value.board)
+        if (history.size > 50) history.removeFirst()
     }
 
     private fun markErrors(board: SudokuBoard): SudokuBoard {

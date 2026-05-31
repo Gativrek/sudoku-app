@@ -56,6 +56,8 @@ fun GameScreen(viewModel: GameViewModel) {
             onClearClick     = { viewModel.clearCell() },
             isNoteMode       = state.isNoteMode,
             onNoteModeToggle = { viewModel.toggleNoteMode() },
+            canUndo          = state.canUndo,
+            onUndo           = { viewModel.undo() },
             modifier         = Modifier.fillMaxWidth()
         )
 

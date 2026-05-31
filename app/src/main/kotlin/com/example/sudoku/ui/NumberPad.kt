@@ -16,13 +16,15 @@ fun NumberPad(
     onClearClick: () -> Unit,
     isNoteMode: Boolean,
     onNoteModeToggle: () -> Unit,
+    canUndo: Boolean,
+    onUndo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // 1–9 number buttons
+        // Row 1: digit buttons 1–9
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -36,7 +38,7 @@ fun NumberPad(
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isNoteMode) Color(0xFF546E7A)  // muted blue-grey in note mode
+                        containerColor = if (isNoteMode) Color(0xFF546E7A)
                                          else            Color(0xFF1565C0)
                     )
                 ) {
@@ -45,30 +47,38 @@ fun NumberPad(
             }
         }
 
-        // Second row: Clear + Note toggle
+        // Row 2: Undo | Clear | Notes toggle
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // Undo — disabled (greyed out) when there's nothing to undo
+            OutlinedButton(
+                onClick  = onUndo,
+                enabled  = canUndo,
+                modifier = Modifier.weight(1f),
+                shape    = RoundedCornerShape(8.dp)
+            ) {
+                Text("↩ Undo", fontSize = 14.sp)
+            }
+
             OutlinedButton(
                 onClick  = onClearClick,
                 modifier = Modifier.weight(1f),
                 shape    = RoundedCornerShape(8.dp)
             ) {
-                Text("Clear", fontSize = 15.sp)
+                Text("Clear", fontSize = 14.sp)
             }
 
-            // The pencil toggle — filled when active, outlined when inactive.
+            // Notes toggle: filled when active, outlined when inactive
             if (isNoteMode) {
                 Button(
                     onClick  = onNoteModeToggle,
                     modifier = Modifier.weight(1f),
                     shape    = RoundedCornerShape(8.dp),
-                    colors   = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF546E7A)
-                    )
+                    colors   = ButtonDefaults.buttonColors(containerColor = Color(0xFF546E7A))
                 ) {
-                    Text("✏ Notes ON", fontSize = 13.sp)
+                    Text("✏ On", fontSize = 14.sp)
                 }
             } else {
                 OutlinedButton(
@@ -76,7 +86,7 @@ fun NumberPad(
                     modifier = Modifier.weight(1f),
                     shape    = RoundedCornerShape(8.dp)
                 ) {
-                    Text("✏ Notes", fontSize = 13.sp)
+                    Text("✏ Notes", fontSize = 14.sp)
                 }
             }
         }
