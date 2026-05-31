@@ -8,26 +8,28 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.example.sudoku.ui.GameScreen
+import com.example.sudoku.ui.theme.SudokuTheme
 import com.example.sudoku.viewmodel.GameViewModel
 
 class MainActivity : ComponentActivity() {
 
-    // viewModels() is a Kotlin delegate — it creates the ViewModel once
-    // and returns the same instance on rotation (configuration change).
     private val viewModel: GameViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            Surface(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .safeDrawingPadding()
-            ) {
-                GameScreen(viewModel)
+            val state by viewModel.state.collectAsState()
+            SudokuTheme(darkTheme = state.isDarkMode) {
+                Surface(
+                    modifier = Modifier.fillMaxSize().safeDrawingPadding()
+                ) {
+                    GameScreen(viewModel)
+                }
             }
         }
     }
