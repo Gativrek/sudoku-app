@@ -2,11 +2,7 @@ package com.example.sudoku.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -18,13 +14,15 @@ import androidx.compose.ui.unit.sp
 fun NumberPad(
     onNumberClick: (Int) -> Unit,
     onClearClick: () -> Unit,
+    isNoteMode: Boolean,
+    onNoteModeToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Numbers 1–9 in a single row
+        // 1–9 number buttons
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -32,29 +30,55 @@ fun NumberPad(
             for (n in 1..9) {
                 Button(
                     onClick = { onNumberClick(n) },
-                    modifier = Modifier.weight(1f).aspectRatio(0.8f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .aspectRatio(0.8f),
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF1565C0)
+                        containerColor = if (isNoteMode) Color(0xFF546E7A)  // muted blue-grey in note mode
+                                         else            Color(0xFF1565C0)
                     )
                 ) {
-                    Text(
-                        text = n.toString(),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text(n.toString(), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
 
-        // Clear button spans the full width
-        OutlinedButton(
-            onClick = onClearClick,
+        // Second row: Clear + Note toggle
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Clear", fontSize = 16.sp)
+            OutlinedButton(
+                onClick  = onClearClick,
+                modifier = Modifier.weight(1f),
+                shape    = RoundedCornerShape(8.dp)
+            ) {
+                Text("Clear", fontSize = 15.sp)
+            }
+
+            // The pencil toggle — filled when active, outlined when inactive.
+            if (isNoteMode) {
+                Button(
+                    onClick  = onNoteModeToggle,
+                    modifier = Modifier.weight(1f),
+                    shape    = RoundedCornerShape(8.dp),
+                    colors   = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF546E7A)
+                    )
+                ) {
+                    Text("✏ Notes ON", fontSize = 13.sp)
+                }
+            } else {
+                OutlinedButton(
+                    onClick  = onNoteModeToggle,
+                    modifier = Modifier.weight(1f),
+                    shape    = RoundedCornerShape(8.dp)
+                ) {
+                    Text("✏ Notes", fontSize = 13.sp)
+                }
+            }
         }
     }
 }

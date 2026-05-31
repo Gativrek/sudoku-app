@@ -52,9 +52,11 @@ fun GameScreen(viewModel: GameViewModel) {
         )
 
         NumberPad(
-            onNumberClick = { viewModel.enterNumber(it) },
-            onClearClick  = { viewModel.clearCell() },
-            modifier      = Modifier.fillMaxWidth()
+            onNumberClick    = { viewModel.enterNumber(it) },
+            onClearClick     = { viewModel.clearCell() },
+            isNoteMode       = state.isNoteMode,
+            onNoteModeToggle = { viewModel.toggleNoteMode() },
+            modifier         = Modifier.fillMaxWidth()
         )
 
         Button(

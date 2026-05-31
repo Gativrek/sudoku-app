@@ -2,10 +2,12 @@ package com.example.sudoku.model
 
 // A single cell on the board.
 // isGiven = true means it was part of the original puzzle and can't be changed.
+// notes holds candidate digits the user has pencilled in (only shown when value == 0).
 data class Cell(
     val value: Int = 0,          // 0 means empty
     val isGiven: Boolean = false,
-    val isError: Boolean = false
+    val isError: Boolean = false,
+    val notes: Set<Int> = emptySet()
 )
 
 // The full 9x9 board, stored as an immutable 2D array of Cells.

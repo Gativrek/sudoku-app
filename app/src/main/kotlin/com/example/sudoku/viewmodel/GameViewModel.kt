@@ -16,7 +16,8 @@ data class GameState(
     val board: SudokuBoard = SudokuBoard(),
     val difficulty: Difficulty = Difficulty.MEDIUM,
     val selectedCell: Pair<Int, Int>? = null,
-    val isComplete: Boolean = false
+    val isComplete: Boolean = false,
+    val isNoteMode: Boolean = false   // true = pencil, false = pen
 )
 
 class GameViewModel(app: Application) : AndroidViewModel(app) {
@@ -52,12 +53,26 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(selectedCell = row to col) }
     }
 
+    fun toggleNoteMode() {
+        _state.update { it.copy(isNoteMode = !it.isNoteMode) }
+    }
+
     fun enterNumber(num: Int) {
         val (row, col) = _state.value.selectedCell ?: return
         val cell = _state.value.board.get(row, col)
         if (cell.isGiven) return
 
-        val newBoard  = _state.value.board.set(row, col, cell.copy(value = num))
+        val newBoard = if (_state.value.isNoteMode) {
+            // In note mode: toggle this digit in the cell's note set.
+            // Notes only make sense in empty cells — ignore if the cell already has a value.
+            if (cell.value != 0) return
+            val updatedNotes = if (num in cell.notes) cell.notes - num else cell.notes + num
+            _state.value.board.set(row, col, cell.copy(notes = updatedNotes))
+        } else {
+            // In pen mode: place the digit and clear any notes in this cell.
+            _state.value.board.set(row, col, cell.copy(value = num, notes = emptySet()))
+        }
+
         val validated = markErrors(newBoard)
         val complete  = checkComplete(validated)
         _state.update { it.copy(board = validated, isComplete = complete) }
@@ -69,6 +84,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val cell = _state.value.board.get(row, col)
         if (cell.isGiven) return
 
+        // Clear both the value and any notes.
         val newBoard = _state.value.board.set(row, col, Cell())
         _state.update { it.copy(board = newBoard, isComplete = false) }
         repository.saveGame(newBoard, _state.value.difficulty)
