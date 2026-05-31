@@ -187,7 +187,7 @@ private fun PauseOverlay(onResume: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .matchParentSize()
+            .fillMaxSize()
             .background(Color(0xCC000000))
             .clickable { onResume() }
     ) {
