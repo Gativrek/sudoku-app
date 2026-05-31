@@ -9,7 +9,7 @@ class GameRepository(context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun saveGame(board: SudokuBoard, difficulty: Difficulty) {
+    fun saveGame(board: SudokuBoard, difficulty: Difficulty, elapsedSeconds: Int = 0) {
         val given   = StringBuilder()
         val current = StringBuilder()
         val notes   = StringBuilder()   // e.g. "137" per cell, "" if none
@@ -27,10 +27,11 @@ class GameRepository(context: Context) {
             .putString(KEY_CURRENT, current.toString())
             .putString(KEY_NOTES, notes.toString())
             .putString(KEY_DIFFICULTY, difficulty.name)
+            .putInt(KEY_ELAPSED, elapsedSeconds)
             .apply()
     }
 
-    fun loadGame(): Pair<SudokuBoard, Difficulty>? {
+    fun loadGame(): Triple<SudokuBoard, Difficulty, Int>? {
         val givenStr   = prefs.getString(KEY_GIVEN, null)      ?: return null
         val currentStr = prefs.getString(KEY_CURRENT, null)    ?: return null
         val notesStr   = prefs.getString(KEY_NOTES, null)      ?: return null
@@ -42,18 +43,19 @@ class GameRepository(context: Context) {
 
         if (givens.size != 81 || currents.size != 81 || notesList.size != 81) return null
 
-        val difficulty = runCatching { Difficulty.valueOf(diffStr) }.getOrDefault(Difficulty.MEDIUM)
+        val difficulty     = runCatching { Difficulty.valueOf(diffStr) }.getOrDefault(Difficulty.MEDIUM)
+        val elapsedSeconds = prefs.getInt(KEY_ELAPSED, 0)
 
         val cells = Array(9) { r ->
             Array(9) { c ->
-                val idx     = r * 9 + c
-                val isGiven = givens[idx] != 0
+                val idx       = r * 9 + c
+                val isGiven   = givens[idx] != 0
                 val cellNotes = if (notesList[idx] == "_") emptySet()
-                               else notesList[idx].map { ch -> ch.digitToInt() }.toSet()
+                                else notesList[idx].map { ch -> ch.digitToInt() }.toSet()
                 Cell(value = currents[idx], isGiven = isGiven, notes = cellNotes)
             }
         }
-        return SudokuBoard(cells) to difficulty
+        return Triple(SudokuBoard(cells), difficulty, elapsedSeconds)
     }
 
     fun clearGame() = prefs.edit().clear().apply()
@@ -64,5 +66,6 @@ class GameRepository(context: Context) {
         private const val KEY_CURRENT    = "current"
         private const val KEY_NOTES      = "notes"
         private const val KEY_DIFFICULTY = "difficulty"
+        private const val KEY_ELAPSED    = "elapsed"
     }
 }

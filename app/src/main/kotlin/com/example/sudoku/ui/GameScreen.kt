@@ -6,10 +6,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.example.sudoku.model.Difficulty
 import com.example.sudoku.viewmodel.GameViewModel
 
@@ -17,9 +20,27 @@ import com.example.sudoku.viewmodel.GameViewModel
 fun GameScreen(viewModel: GameViewModel) {
     val state by viewModel.state.collectAsState()
 
-    // Show a congratulations dialog when the puzzle is solved.
+    // Pause the timer when the app goes to background, resume when it returns.
+    // DisposableEffect re-runs whenever lifecycleOwner changes (practically never),
+    // and cleans up the observer when the composable leaves the tree.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE  -> viewModel.pauseTimer()
+                Lifecycle.Event.ON_RESUME -> viewModel.resumeTimer()
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     if (state.isComplete) {
-        WinDialog(onNewGame = { viewModel.newGame(state.difficulty) })
+        WinDialog(
+            elapsedSeconds = state.elapsedSeconds,
+            onNewGame      = { viewModel.newGame(state.difficulty) }
+        )
     }
 
     Column(
@@ -29,14 +50,22 @@ fun GameScreen(viewModel: GameViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = "Sudoku",
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(vertical = 8.dp)
-        )
+        // Top bar: title + timer side by side
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment     = Alignment.CenterVertically
+        ) {
+            Text(
+                text       = "Sudoku",
+                fontSize   = 28.sp,
+                fontWeight = FontWeight.Bold
+            )
+            TimerDisplay(seconds = state.elapsedSeconds)
+        }
 
-        // Difficulty selector — a segmented button row
         DifficultySelector(
             selected = state.difficulty,
             onSelect = { viewModel.newGame(it) }
@@ -70,7 +99,20 @@ fun GameScreen(viewModel: GameViewModel) {
     }
 }
 
-// Three toggle buttons — one per difficulty level.
+// Formats seconds as MM:SS and renders it as a monospaced-width text
+// so the layout doesn't shift as digits change.
+@Composable
+private fun TimerDisplay(seconds: Int) {
+    val minutes = seconds / 60
+    val secs    = seconds % 60
+    Text(
+        text       = "%02d:%02d".format(minutes, secs),
+        fontSize   = 22.sp,
+        fontWeight = FontWeight.SemiBold,
+        color      = Color(0xFF37474F)
+    )
+}
+
 @Composable
 private fun DifficultySelector(
     selected: Difficulty,
@@ -95,7 +137,9 @@ private fun DifficultySelector(
 }
 
 @Composable
-private fun WinDialog(onNewGame: () -> Unit) {
+private fun WinDialog(elapsedSeconds: Int, onNewGame: () -> Unit) {
+    val minutes = elapsedSeconds / 60
+    val secs    = elapsedSeconds % 60
     Dialog(onDismissRequest = {}) {
         Card(shape = MaterialTheme.shapes.large) {
             Column(
@@ -104,11 +148,13 @@ private fun WinDialog(onNewGame: () -> Unit) {
             ) {
                 Text("Puzzle Solved!", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
-                Text("Great job!", color = Color.Gray)
+                Text(
+                    text  = "Time: %02d:%02d".format(minutes, secs),
+                    fontSize = 18.sp,
+                    color = Color(0xFF1565C0)
+                )
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = onNewGame) {
-                    Text("New Game")
-                }
+                Button(onClick = onNewGame) { Text("New Game") }
             }
         }
     }
