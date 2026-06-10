@@ -1,0 +1,24 @@
+# Build outputs
+build/
+app/build/
+.gradle/
+app/.gradle/
+
+# Android local config
+local.properties
+app/local.properties
+
+# IDE
+.idea/
+*.iml
+
+# Signing secrets — keep these safe, never commit them
+*.keystore
+keystore.properties
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Local overrides
+*.local
