@@ -146,7 +146,8 @@ private fun NoteGrid(notes: Set<Int>) {
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     ) {
                         if (digit in notes) {
-                            Text(digit.toString(), fontSize = 8.sp, color = ColorNoteText,
+                            Text(digit.toString(), fontSize = 10.sp, lineHeight = 10.sp,
+                                 fontWeight = FontWeight.Medium, color = ColorNoteText,
                                  textAlign = TextAlign.Center)
                         }
                     }

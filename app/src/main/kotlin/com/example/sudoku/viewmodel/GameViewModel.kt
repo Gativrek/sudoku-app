@@ -22,17 +22,19 @@ data class GameState(
     val difficulty: Difficulty = Difficulty.MEDIUM,
     val selectedCell: Pair<Int, Int>? = null,
     val isComplete: Boolean = false,
+    val showWinDialog: Boolean = false,   // separate from isComplete so it can be dismissed
     val isNoteMode: Boolean = false,
     val canUndo: Boolean = false,
     val elapsedSeconds: Int = 0,
     val isPaused: Boolean = false,
-    val completedDigits: Set<Int> = emptySet(),  // digits where all 9 are placed
-    val hintCell: Pair<Int, Int>? = null,         // highlighted by hint system
-    val showErrors: Boolean = true,               // false by default on Hard
+    val completedDigits: Set<Int> = emptySet(),
+    val hintCell: Pair<Int, Int>? = null,
+    val showErrors: Boolean = true,
     val isDarkMode: Boolean = false,
     val isDaily: Boolean = false,
-    val isNewBestTime: Boolean = false,           // shown in win dialog
-    val bestTimes: Map<Difficulty, Int> = emptyMap()
+    val isNewBestTime: Boolean = false,
+    val bestTimes: Map<Difficulty, Int> = emptyMap(),
+    val dailyCompletedToday: Boolean = false
 )
 
 class GameViewModel(app: Application) : AndroidViewModel(app) {
@@ -46,29 +48,30 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         val isDark    = repository.loadDarkMode()
-        val bestTimes = Difficulty.entries.mapNotNull { d ->
-            repository.getBestTime(d)?.let { d to it }
-        }.toMap()
+        val bestTimes = loadBestTimes()
+        val dailyDone = repository.isDailyCompleted(LocalDate.now().toEpochDay())
 
         val saved = repository.loadGame()
         if (saved != null) {
             val (board, difficulty, elapsed) = saved
-            val isDaily   = repository.loadIsDaily()
             val validated = markErrors(board)
-            _state.value  = GameState(
-                board          = validated,
-                difficulty     = difficulty,
-                elapsedSeconds = elapsed,
-                isComplete     = checkComplete(validated),
-                completedDigits = computeCompletedDigits(validated),
-                showErrors     = difficulty != Difficulty.HARD,
-                isDarkMode     = isDark,
-                isDaily        = isDaily,
-                bestTimes      = bestTimes
+            _state.value = GameState(
+                board               = validated,
+                difficulty          = difficulty,
+                elapsedSeconds      = elapsed,
+                isComplete          = checkComplete(validated),
+                completedDigits     = computeCompletedDigits(validated),
+                showErrors          = difficulty != Difficulty.HARD,
+                isDarkMode          = isDark,
+                isDaily             = repository.loadIsDaily(),
+                bestTimes           = bestTimes,
+                dailyCompletedToday = dailyDone
             )
             if (!checkComplete(validated)) startTimer()
         } else {
-            _state.value = GameState(isDarkMode = isDark, bestTimes = bestTimes)
+            _state.value = GameState(
+                isDarkMode = isDark, bestTimes = bestTimes, dailyCompletedToday = dailyDone
+            )
             newGame(Difficulty.MEDIUM)
         }
     }
@@ -76,56 +79,37 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     // ── New game ──────────────────────────────────────────────────────────────
 
     fun newGame(difficulty: Difficulty) {
+        startFresh(SudokuGenerator.generate(difficulty.clues), difficulty, isDaily = false)
+    }
+
+    fun newDailyGame() {
+        val epochDay = LocalDate.now().toEpochDay()
+        val board    = SudokuGenerator.generate(Difficulty.MEDIUM.clues, seed = epochDay)
+        startFresh(board, Difficulty.MEDIUM, isDaily = true)
+    }
+
+    private fun startFresh(board: SudokuBoard, difficulty: Difficulty, isDaily: Boolean) {
         stopTimer(); history.clear(); repository.clearGame()
-        val board = SudokuGenerator.generate(difficulty.clues)
         _state.update {
             it.copy(
                 board           = board,
                 difficulty      = difficulty,
                 selectedCell    = null,
                 isComplete      = false,
+                showWinDialog   = false,
                 isNoteMode      = false,
                 canUndo         = false,
                 elapsedSeconds  = 0,
                 isPaused        = false,
                 completedDigits = emptySet(),
                 hintCell        = null,
-                showErrors      = difficulty != Difficulty.HARD,
-                isDaily         = false,
+                showErrors      = if (isDaily) true else difficulty != Difficulty.HARD,
+                isDaily         = isDaily,
                 isNewBestTime   = false
             )
         }
-        repository.saveGame(board, difficulty, 0, isDaily = false)
+        repository.saveGame(board, difficulty, 0, isDaily)
         startTimer()
-    }
-
-    fun newDailyGame() {
-        val today     = LocalDate.now()
-        val epochDay  = today.toEpochDay()
-        val difficulty = Difficulty.MEDIUM
-
-        stopTimer(); history.clear(); repository.clearGame()
-        // Same seed = same puzzle for everyone on the same day
-        val board = SudokuGenerator.generate(difficulty.clues, seed = epochDay)
-        _state.update {
-            it.copy(
-                board           = board,
-                difficulty      = difficulty,
-                selectedCell    = null,
-                isComplete      = repository.isDailyCompleted(epochDay),
-                isNoteMode      = false,
-                canUndo         = false,
-                elapsedSeconds  = 0,
-                isPaused        = false,
-                completedDigits = emptySet(),
-                hintCell        = null,
-                showErrors      = true,
-                isDaily         = true,
-                isNewBestTime   = false
-            )
-        }
-        repository.saveGame(board, difficulty, 0, isDaily = true)
-        if (!repository.isDailyCompleted(epochDay)) startTimer()
     }
 
     // ── Cell interaction ──────────────────────────────────────────────────────
@@ -139,52 +123,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val cell = _state.value.board.get(row, col)
         if (cell.isGiven) return
 
-        pushHistory()
-
+        // Compute the new board BEFORE touching history, so early returns
+        // (e.g. noting on a filled cell) don't push a bogus undo entry.
         val newBoard = if (_state.value.isNoteMode) {
             if (cell.value != 0) return
             val updated = if (num in cell.notes) cell.notes - num else cell.notes + num
             _state.value.board.set(row, col, cell.copy(notes = updated))
         } else {
-            // Pen mode: place digit, wipe this cell's notes, then auto-clear peer notes
             val placed = _state.value.board.set(row, col, cell.copy(value = num, notes = emptySet()))
             clearPeerNotes(placed, row, col, num)
         }
 
-        val validated = markErrors(newBoard)
-        val complete  = checkComplete(validated)
-
-        if (complete) {
-            stopTimer()
-            val elapsed   = _state.value.elapsedSeconds
-            val diff      = _state.value.difficulty
-            val isNewBest = repository.updateBestTime(diff, elapsed)
-            val bestTimes = Difficulty.entries.mapNotNull { d ->
-                repository.getBestTime(d)?.let { d to it }
-            }.toMap()
-            if (_state.value.isDaily) repository.markDailyCompleted(LocalDate.now().toEpochDay())
-            _state.update {
-                it.copy(
-                    board           = validated,
-                    isComplete      = true,
-                    completedDigits = computeCompletedDigits(validated),
-                    canUndo         = true,
-                    hintCell        = null,
-                    isNewBestTime   = isNewBest,
-                    bestTimes       = bestTimes
-                )
-            }
-        } else {
-            _state.update {
-                it.copy(
-                    board           = validated,
-                    completedDigits = computeCompletedDigits(validated),
-                    canUndo         = true,
-                    hintCell        = null
-                )
-            }
-        }
-        repository.saveGame(validated, _state.value.difficulty, _state.value.elapsedSeconds, _state.value.isDaily)
+        pushHistory()
+        commitBoard(newBoard)
     }
 
     fun clearCell() {
@@ -194,12 +145,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (cell.value == 0 && cell.notes.isEmpty()) return
 
         pushHistory()
-        val newBoard = _state.value.board.set(row, col, Cell())
-        _state.update {
-            it.copy(board = newBoard, isComplete = false, canUndo = true, hintCell = null,
-                    completedDigits = computeCompletedDigits(newBoard))
-        }
-        repository.saveGame(newBoard, _state.value.difficulty, _state.value.elapsedSeconds, _state.value.isDaily)
+        commitBoard(_state.value.board.set(row, col, Cell()))
     }
 
     fun undo() {
@@ -217,11 +163,115 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         repository.saveGame(validated, _state.value.difficulty, _state.value.elapsedSeconds, _state.value.isDaily)
     }
 
+    // ── Hint ──────────────────────────────────────────────────────────────────
+
+    // Solves the board and fills in the correct digit for one cell:
+    // the selected cell if it's empty, otherwise the easiest cell to
+    // deduce (fewest candidates). The filled cell is highlighted amber.
+    fun requestHint() {
+        val s = _state.value
+        if (s.isComplete || s.isPaused) return
+
+        val solution = solveFromCurrent(s.board) ?: return
+        val target = s.selectedCell?.takeIf { (r, c) -> s.board.get(r, c).value == 0 }
+            ?: easiestEmptyCell(s.board)
+            ?: return
+
+        val (row, col) = target
+        val correct = solution[row][col]
+
+        pushHistory()
+        val placed = s.board.set(row, col, s.board.get(row, col).copy(value = correct, notes = emptySet()))
+        commitBoard(clearPeerNotes(placed, row, col, correct), hintCell = target, selected = target)
+    }
+
+    // Solve using givens + the user's non-conflicting entries. If those entries
+    // make the board unsolvable, fall back to solving from the givens alone.
+    private fun solveFromCurrent(board: SudokuBoard): Array<IntArray>? {
+        val fromCurrent = Array(9) { r ->
+            IntArray(9) { c ->
+                val cell = board.get(r, c)
+                if (cell.isError) 0 else cell.value
+            }
+        }
+        if (SudokuSolver.solve(fromCurrent)) return fromCurrent
+
+        val fromGivens = Array(9) { r ->
+            IntArray(9) { c ->
+                val cell = board.get(r, c)
+                if (cell.isGiven) cell.value else 0
+            }
+        }
+        return if (SudokuSolver.solve(fromGivens)) fromGivens else null
+    }
+
+    private fun easiestEmptyCell(board: SudokuBoard): Pair<Int, Int>? {
+        val raw = Array(9) { r -> IntArray(9) { c -> board.get(r, c).value } }
+        var best: Pair<Int, Int>? = null
+        var bestCount = Int.MAX_VALUE
+        for (r in 0..8) for (c in 0..8) {
+            if (board.get(r, c).value == 0) {
+                val count = SudokuSolver.candidates(raw, r, c).size
+                if (count in 1 until bestCount) { bestCount = count; best = r to c }
+            }
+        }
+        return best
+    }
+
+    // ── Shared commit path: validate, detect completion, persist ─────────────
+
+    private fun commitBoard(
+        newBoard: SudokuBoard,
+        hintCell: Pair<Int, Int>? = null,
+        selected: Pair<Int, Int>? = _state.value.selectedCell
+    ) {
+        val validated = markErrors(newBoard)
+        val complete  = checkComplete(validated)
+
+        if (complete) {
+            stopTimer()
+            val elapsed   = _state.value.elapsedSeconds
+            val diff      = _state.value.difficulty
+            val isNewBest = repository.updateBestTime(diff, elapsed)
+            if (_state.value.isDaily) repository.markDailyCompleted(LocalDate.now().toEpochDay())
+            _state.update {
+                it.copy(
+                    board               = validated,
+                    selectedCell        = selected,
+                    isComplete          = true,
+                    showWinDialog       = true,
+                    completedDigits     = computeCompletedDigits(validated),
+                    canUndo             = true,
+                    hintCell            = null,
+                    isNewBestTime       = isNewBest,
+                    bestTimes           = loadBestTimes(),
+                    dailyCompletedToday = it.dailyCompletedToday || it.isDaily
+                )
+            }
+        } else {
+            _state.update {
+                it.copy(
+                    board           = validated,
+                    selectedCell    = selected,
+                    isComplete      = false,
+                    completedDigits = computeCompletedDigits(validated),
+                    canUndo         = true,
+                    hintCell        = hintCell
+                )
+            }
+        }
+        repository.saveGame(validated, _state.value.difficulty, _state.value.elapsedSeconds, _state.value.isDaily)
+    }
+
+    fun dismissWinDialog() {
+        _state.update { it.copy(showWinDialog = false) }
+    }
+
     // ── Modes & toggles ───────────────────────────────────────────────────────
 
-    fun toggleNoteMode()  { _state.update { it.copy(isNoteMode = !it.isNoteMode) } }
-    fun toggleShowErrors(){ _state.update { it.copy(showErrors = !it.showErrors) } }
-    fun toggleDarkMode()  {
+    fun toggleNoteMode()   { _state.update { it.copy(isNoteMode = !it.isNoteMode) } }
+    fun toggleShowErrors() { _state.update { it.copy(showErrors = !it.showErrors) } }
+    fun toggleDarkMode() {
         val isDark = !_state.value.isDarkMode
         repository.saveDarkMode(isDark)
         _state.update { it.copy(isDarkMode = isDark) }
@@ -243,36 +293,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         for (r in 0..8) for (c in 0..8) {
             val cell = board.get(r, c)
             if (cell.value == 0) {
-                val candidates = SudokuSolver.candidates(raw, r, c).toSet()
-                board = board.set(r, c, cell.copy(notes = candidates))
+                board = board.set(r, c, cell.copy(notes = SudokuSolver.candidates(raw, r, c).toSet()))
             }
         }
         pushHistory()
         _state.update { it.copy(board = board, canUndo = true) }
         repository.saveGame(board, _state.value.difficulty, _state.value.elapsedSeconds, _state.value.isDaily)
-    }
-
-    // ── Hint ──────────────────────────────────────────────────────────────────
-
-    fun requestHint() {
-        if (_state.value.isComplete || _state.value.isPaused) return
-        val board = _state.value.board
-        val raw   = Array(9) { r -> IntArray(9) { c -> board.get(r, c).value } }
-
-        // Prefer a naked single (only one valid candidate) — easiest to understand
-        var bestCell: Pair<Int, Int>? = null
-        var bestCount = Int.MAX_VALUE
-
-        for (r in 0..8) for (c in 0..8) {
-            if (board.get(r, c).value == 0) {
-                val count = SudokuSolver.candidates(raw, r, c).size
-                if (count < bestCount) { bestCount = count; bestCell = r to c }
-            }
-        }
-
-        bestCell?.let { (r, c) ->
-            _state.update { it.copy(selectedCell = r to c, hintCell = r to c) }
-        }
     }
 
     // ── Timer ─────────────────────────────────────────────────────────────────
@@ -294,15 +320,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
+    private fun loadBestTimes(): Map<Difficulty, Int> =
+        Difficulty.entries.mapNotNull { d -> repository.getBestTime(d)?.let { d to it } }.toMap()
+
     private fun pushHistory() {
         history.addLast(_state.value.board)
         if (history.size > 50) history.removeFirst()
     }
 
-    // When a digit is placed, remove it from pencil notes in the same row, col, and box.
     private fun clearPeerNotes(board: SudokuBoard, row: Int, col: Int, num: Int): SudokuBoard {
         var b = board
-        val peers = mutableListOf<Pair<Int,Int>>()
+        val peers = mutableListOf<Pair<Int, Int>>()
         for (i in 0..8) { peers.add(row to i); peers.add(i to col) }
         val br = (row / 3) * 3; val bc = (col / 3) * 3
         for (r in br until br + 3) for (c in bc until bc + 3) peers.add(r to c)
