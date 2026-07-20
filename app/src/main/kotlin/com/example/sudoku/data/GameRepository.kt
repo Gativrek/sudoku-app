@@ -83,6 +83,12 @@ class GameRepository(context: Context) {
         } else false
     }
 
+    fun clearBestTimes() {
+        val edit = prefs.edit()
+        Difficulty.entries.forEach { edit.remove(bestTimeKey(it)) }
+        edit.apply()
+    }
+
     // ── Dark mode ─────────────────────────────────────────────────────────────
 
     fun saveDarkMode(isDark: Boolean) = prefs.edit().putBoolean(KEY_DARK_MODE, isDark).apply()

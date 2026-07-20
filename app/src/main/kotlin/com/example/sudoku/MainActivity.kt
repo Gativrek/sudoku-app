@@ -1,7 +1,9 @@
 package com.example.sudoku
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -9,6 +11,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,17 +29,26 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         setContent {
             val state by viewModel.state.collectAsState()
 
             // Simple two-screen navigation. rememberSaveable survives rotation.
             var showMenu by rememberSaveable { mutableStateOf(true) }
 
+            // Keep status-bar icon color in sync with the app theme:
+            // SystemBarStyle.light = dark icons (for our light background),
+            // SystemBarStyle.dark  = light icons (for the dark background).
+            LaunchedEffect(state.isDarkMode) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (state.isDarkMode)
+                        SystemBarStyle.dark(Color.TRANSPARENT)
+                    else
+                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                )
+            }
+
             // Pause the game clock while the menu is showing, resume in-game.
-            // LaunchedEffect runs this once per showMenu change (not on every
-            // recomposition, which a bare call here would do).
-            androidx.compose.runtime.LaunchedEffect(showMenu) {
+            LaunchedEffect(showMenu) {
                 if (showMenu) viewModel.pauseTimer() else viewModel.resumeTimer()
             }
 
@@ -48,7 +60,8 @@ class MainActivity : ComponentActivity() {
                             onContinue       = { showMenu = false },
                             onNewGame        = { diff -> viewModel.newGame(diff); showMenu = false },
                             onDaily          = { viewModel.newDailyGame(); showMenu = false },
-                            onToggleDarkMode = { viewModel.toggleDarkMode() }
+                            onToggleDarkMode = { viewModel.toggleDarkMode() },
+                            onResetRecords   = { viewModel.resetBestTimes() }
                         )
                     } else {
                         // Hardware back returns to the menu instead of closing the app

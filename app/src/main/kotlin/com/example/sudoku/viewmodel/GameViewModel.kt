@@ -267,6 +267,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(showWinDialog = false) }
     }
 
+    fun resetBestTimes() {
+        repository.clearBestTimes()
+        _state.update { it.copy(bestTimes = emptyMap(), isNewBestTime = false) }
+    }
+
     // ── Modes & toggles ───────────────────────────────────────────────────────
 
     fun toggleNoteMode()   { _state.update { it.copy(isNoteMode = !it.isNoteMode) } }

@@ -3,6 +3,10 @@ package com.example.sudoku.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -18,8 +22,26 @@ fun MenuScreen(
     onContinue: () -> Unit,
     onNewGame: (Difficulty) -> Unit,
     onDaily: () -> Unit,
-    onToggleDarkMode: () -> Unit
+    onToggleDarkMode: () -> Unit,
+    onResetRecords: () -> Unit
 ) {
+    var showResetConfirm by remember { mutableStateOf(false) }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title            = { Text("Reset best times?") },
+            text             = { Text("This clears all recorded best times. It can't be undone.") },
+            confirmButton    = {
+                TextButton(onClick = { onResetRecords(); showResetConfirm = false }) {
+                    Text("Reset", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -88,8 +110,23 @@ fun MenuScreen(
         // Records card
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("Best Times", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Best Times", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    TextButton(
+                        onClick = { showResetConfirm = true },
+                        enabled = state.bestTimes.isNotEmpty()
+                    ) {
+                        Text("Reset", fontSize = 12.sp,
+                             color = if (state.bestTimes.isNotEmpty())
+                                         MaterialTheme.colorScheme.error
+                                     else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
                 Difficulty.entries.forEach { diff ->
                     val t = state.bestTimes[diff]
                     Row(
