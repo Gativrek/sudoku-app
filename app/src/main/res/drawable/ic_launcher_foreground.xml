@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Foreground layer for the adaptive launcher icon.
-  Safe zone: 72×72dp centered in the 108×108dp canvas (18dp padding each side).
-  The grid path (mdi:grid, Apache 2.0) is scaled to fill the safe zone.
+  Original icon design: 3×3 grid of rounded white tiles over the gradient
+  background, digits 5 / 1 / 7 on the diagonal, amber accent tile in the
+  center. Digits are built from overlapping rectangles (blocky style) so
+  they stay crisp as pure vector paths at any size.
+
+  Grid: 3 tiles of 16dp + 2 gaps of 3dp = 54dp, centered in the 108dp
+  canvas (tiles start at 27 / 46 / 65). Digit strokes live on a 10×14 box,
+  scaled 0.75 and centered within their tile.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -10,22 +15,63 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!--
-      The mdi:grid path has a 24×24 viewport.
-      We scale it to 72×72 and translate it 18dp in to stay inside the safe zone:
-        scaleX = 72/24 = 3   →  translateX = 18
-        scaleY = 72/24 = 3   →  translateY = 18
-    -->
-    <group
-        android:scaleX="3"
-        android:scaleY="3"
-        android:translateX="18"
-        android:translateY="18">
+    <!-- Eight white tiles (center cell drawn separately in amber) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="
+            M29,27 h12 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z
+            M48,27 h12 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z
+            M67,27 h12 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z
+            M29,46 h12 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z
+            M67,46 h12 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z
+            M29,65 h12 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z
+            M48,65 h12 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z
+            M67,65 h12 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z" />
 
-        <!-- mdi:grid — 3×3 sudoku board icon (Apache 2.0, Pictogrammers/MaterialDesign) -->
+    <!-- Center accent tile -->
+    <path
+        android:fillColor="#FFA000"
+        android:pathData="M48,46 h12 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-12 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z" />
+
+    <!-- Digit 5 — top-left tile -->
+    <group
+        android:scaleX="0.75"
+        android:scaleY="0.75"
+        android:translateX="31.25"
+        android:translateY="29.75">
+        <path
+            android:fillColor="#0D47A1"
+            android:pathData="
+                M0,0 h10 v3 h-10 z
+                M0,3 h3 v4 h-3 z
+                M0,5.5 h10 v3 h-10 z
+                M7,8.5 h3 v4 h-3 z
+                M0,11 h10 v3 h-10 z" />
+    </group>
+
+    <!-- Digit 1 — center accent tile (white on amber) -->
+    <group
+        android:scaleX="0.75"
+        android:scaleY="0.75"
+        android:translateX="50.25"
+        android:translateY="48.75">
         <path
             android:fillColor="#FFFFFF"
-            android:pathData="M10,4V8H14V4H10M16,4V8H20V4H16M16,10V14H20V10H16M16,16V20H20V16H16M14,20V16H10V20H14M8,20V16H4V20H8M8,14V10H4V14H8M8,8V4H4V8H8M10,14H14V10H10V14M4,2H20A2,2 0 0,1 22,4V20A2,2 0 0,1 20,22H4C2.92,22 2,21.1 2,20V4A2,2 0 0,1 4,2Z" />
+            android:pathData="
+                M3.5,0 h3 v14 h-3 z
+                M1,0 h2.5 v3 h-2.5 z" />
+    </group>
 
+    <!-- Digit 7 — bottom-right tile -->
+    <group
+        android:scaleX="0.75"
+        android:scaleY="0.75"
+        android:translateX="69.25"
+        android:translateY="67.75">
+        <path
+            android:fillColor="#0D47A1"
+            android:pathData="
+                M0,0 h10 v3 h-10 z
+                M6.5,3 h3.5 l-5,11 h-3.5 z" />
     </group>
 </vector>
